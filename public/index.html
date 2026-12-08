@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en" class="loading">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#1c1548">
+<meta name="description" content="">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Gem Slide">
+<title>Gem Slide</title>
+<link rel="manifest" href="manifest.webmanifest">
+<script>if (navigator.standalone === true) document.documentElement.classList.add('pwa');   // before the first paint: see kit/shell.js</script>
+<link rel="icon" href="icons/favicon-64.png" sizes="64x64">
+<link rel="icon" href="icons/icon-192.png" sizes="192x192">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="kit/ui.css">
+<style>
+  /* the game's colours and its own screens; the shell's rules are in kit/ui.css */
+  :root { --bg: #1c1548; --glass: rgba(250, 247, 255, .95); --ink: #241c48; --cta: #ffc93c; --cta-edge: #c98a00; --accent: #8a5cff; }
+  /* buttons and pills over the game: deep violet glass with a light rim, like the tray */
+  .hud .ib.solid, .hud .pill, #home .ib.solid:not(.upd), #home .pill {
+    background: linear-gradient(#3e3290, #2b2270 45%, #1d1650); color: #f4efff;
+    box-shadow: inset 0 0 0 2px rgba(190, 170, 255, .35), inset 0 4px 0 rgba(255, 255, 255, .08), 0 3px 0 rgba(0, 0, 0, .35), 0 6px 14px rgba(0, 0, 0, .3); }
+  .hud .ib.solid[disabled] { opacity: .4; }
+  #home h1 { margin: 6vh 0 0; font-size: clamp(34px, min(13vw, 14vh), 92px); white-space: nowrap; font-weight: 900; letter-spacing: -.02em; color: #fff;
+    text-shadow: 0 .05em 0 #c9b6ff, 0 .1em 0 #7a55d8, 0 .15em 0 #3a2470, 0 .22em .35em rgba(4, 0, 20, .7); }
+  #home .row { margin-top: 14px; display: flex; gap: 12px; justify-content: center; align-items: center; }
+  #home .cta { margin: auto; translate: 0 1vh; }
+  #home .under { margin-bottom: 3vh; }
+  .shelf { display: grid; grid-template-columns: repeat(6, auto); justify-content: center; gap: 0 2px; margin: 0 auto 4vh; }
+  .shelf canvas { position: static; display: block; }
+  @media (max-height: 520px) { #home h1 { margin-top: 1vh; } #home .cta { translate: none; } .shelf { margin-bottom: 1vh; grid-template-columns: repeat(12, auto); } }
+  .hud { justify-content: space-between; }
+  .hud .mid { display: flex; gap: 8px; margin-right: auto; }
+  .hud .ib { position: relative; }
+  .hud .badge { position: absolute; right: -4px; top: -4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: #ffc93c; color: #3a2400;
+    font-size: 13px; font-weight: 900; line-height: 20px; text-align: center; box-shadow: 0 2px 0 #c98a00; }
+  .hud .badge.pop { animation: sl-pop .5s cubic-bezier(.2, 1.7, .4, 1); }
+  @keyframes sl-pop { from { transform: scale(2.2); } }
+  .gold { color: #ffbf1f; }
+  .stars { display: flex; gap: 6px; justify-content: center; font-size: 52px; color: rgba(29, 36, 51, .16); margin: 2px 0 4px; }
+  .stars svg { transform-origin: 50% 60%; }
+  .stars .on { color: #ffbf1f; filter: drop-shadow(0 3px 0 #c98a00); animation: sl-star .5s cubic-bezier(.2, 1.7, .4, 1) both; }
+  .stars .on:nth-child(2) { animation-delay: .25s; } .stars .on:nth-child(3) { animation-delay: .5s; }
+  @keyframes sl-star { from { transform: scale(.2) rotate(-40deg); opacity: 0; } }
+  .lvl-title { font-size: 30px; font-weight: 900; display: flex; align-items: center; gap: 8px; }
+  .gem-big { position: static; display: block; margin: -4px auto -6px; animation: sl-gem .6s cubic-bezier(.2, 1.6, .4, 1) both; }
+  @keyframes sl-gem { from { transform: scale(.3) rotate(-25deg); opacity: 0; } }
+  .score { font-size: 44px; font-weight: 900; line-height: 1; }
+  .best { display: flex; align-items: center; gap: 6px; font-size: 20px; font-weight: 800; opacity: .7; }
+  .stuck-ic { font-size: 56px; color: #8a5cff; }
+  /* the levels sheet: the goal gem of every level, its stars, locks */
+  .levels-sheet .card { width: min(420px, 100%); max-height: calc(var(--app-h, 100dvh) - var(--top) - var(--bottom) - 24px); }
+  .levels { align-self: stretch; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; overflow-y: auto; padding: 2px; margin: -2px; }
+  .levels button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px 4px; border-radius: 14px;
+    background: rgba(29, 36, 51, .07); }
+  .levels button.cur { box-shadow: inset 0 0 0 3px var(--accent); }
+  .levels button:active { transform: scale(.95); }
+  .levels canvas { position: static; display: block; }
+  .levels button[disabled] canvas { opacity: .25; }
+  .levels .x2 { position: absolute; right: 4px; top: 4px; font-size: 12px; font-weight: 900; color: #5a3fc0; }
+  .levels .lk { position: absolute; left: 0; right: 0; top: 6px; height: 40px; display: grid; place-items: center; font-size: 22px; color: rgba(29, 36, 51, .6); }
+  .levels .lk[hidden] { display: none; }
+  .levels .n { font-size: 12px; font-weight: 800; opacity: .55; line-height: 1; }
+  .levels .st { display: flex; font-size: 12px; color: rgba(29, 36, 51, .18); line-height: 1; }
+  .levels .st .on { color: #ffaf0f; }
+  @media (orientation: landscape) and (max-height: 500px) { .levels { grid-template-columns: repeat(8, minmax(0, 1fr)); } }
+</style>
+</head>
+<body>
+<div class="hud" id="hud" hidden>
+  <button class="ib solid" id="btnPause" data-t-aria="kit.pause"><svg><use href="#i-pause"/></svg></button>
+  <span class="mid">
+    <span class="pill num" id="hudLevelPill" data-t-aria="a11y.level"><svg><use href="#i-grid"/></svg><span id="hudLevel">1</span></span>
+    <span class="pill num" id="hudFreePill" data-t-aria="a11y.free" hidden><svg><use href="#i-free"/></svg></span>
+  </span>
+  <button class="ib solid" id="btnUndo" data-t-aria="a11y.undo"><svg><use href="#i-undo"/></svg><span class="badge" id="undoN" hidden>3</span></button>
+</div>
+
+<main id="home" class="screen" hidden>
+  <div class="bar">
+    <span><a class="ib solid" id="btnHub" href="../" data-t-aria="hub" hidden><svg><use href="#i-back"/></svg></a></span>
+    <span class="tools">
+      <button class="ib solid upd" id="btnUpdate" data-t-aria="kit.update" hidden><svg><use href="#i-update"/></svg></button>
+      <button class="ib solid" id="btnLang" data-t-aria="lang.title"><svg><use href="#i-globe"/></svg></button>
+      <button class="ib solid" id="btnSet" data-t-aria="kit.settings"><svg><use href="#i-gear"/></svg></button>
+    </span>
+  </div>
+  <h1 data-t="app.name">Gem Slide</h1>
+  <div class="row">
+    <span class="pill num" data-t-aria="a11y.stars"><svg class="gold"><use href="#i-star"/></svg><span id="starsN">0</span></span>
+  </div>
+  <button class="cta" id="btnPlay" data-t-aria="kit.play"><svg><use href="#i-play"/></svg></button>
+  <div class="row under">
+    <button class="ib solid" id="btnLevels" data-t-aria="a11y.levels"><svg><use href="#i-grid"/></svg></button>
+    <button class="ib solid" id="btnFree" data-t-aria="a11y.free"><svg><use href="#i-free"/></svg></button>
+  </div>
+  <div class="shelf" id="shelf" data-t-aria="a11y.gems"></div>
+</main>
+
+<section id="pause" class="screen tint" hidden>
+  <div class="card" role="dialog" aria-modal="true">
+    <button class="cta" id="btnResume" data-t-aria="kit.resume"><svg><use href="#i-play"/></svg></button>
+    <div class="acts">
+      <button class="ob" id="btnHome" data-t-aria="kit.home"><svg><use href="#i-home"/></svg></button>
+      <button class="ob" id="btnAgain" data-t-aria="kit.startOver"><svg><use href="#i-again"/></svg></button>
+      <button class="ob" id="btnPauseSet" data-t-aria="kit.settings"><svg><use href="#i-gear"/></svg></button>
+    </div>
+  </div>
+</section>
+
+<section id="won" class="screen tint" hidden>
+  <div class="card" role="dialog" aria-modal="true">
+    <div class="lvl-title num"><svg><use href="#i-grid"/></svg><span id="wonLevel">1</span></div>
+    <canvas class="gem-big" id="wonGem"></canvas>
+    <div class="stars" id="wonStars"><svg><use href="#i-star"/></svg><svg><use href="#i-star"/></svg><svg><use href="#i-star"/></svg></div>
+    <button class="cta" id="btnNext" data-t-aria="a11y.next"><svg><use href="#i-play"/></svg></button>
+    <div class="acts">
+      <button class="ob" id="btnWonHome" data-t-aria="kit.home"><svg><use href="#i-home"/></svg></button>
+      <button class="ob" id="btnWonAgain" data-t-aria="kit.startOver"><svg><use href="#i-again"/></svg></button>
+      <button class="ob" id="btnWonLevels" data-t-aria="a11y.levels"><svg><use href="#i-grid"/></svg></button>
+    </div>
+  </div>
+</section>
+
+<section id="stuck" class="screen tint" hidden>
+  <div class="card" role="dialog" aria-modal="true">
+    <svg class="stuck-ic"><use href="#i-full"/></svg>
+    <button class="cta" id="btnStuckUndo" data-t-aria="a11y.undo"><svg><use href="#i-undo"/></svg></button>
+    <div class="acts">
+      <button class="ob" id="btnStuckHome" data-t-aria="kit.home"><svg><use href="#i-home"/></svg></button>
+      <button class="ob" id="btnStuckAgain" data-t-aria="kit.startOver"><svg><use href="#i-again"/></svg></button>
+    </div>
+  </div>
+</section>
+
+<section id="over" class="screen tint" hidden>
+  <div class="card" role="dialog" aria-modal="true">
+    <canvas class="gem-big" id="overGem"></canvas>
+    <div class="score num" id="overScore">0</div>
+    <div class="best num"><svg class="gold"><use href="#i-star"/></svg><span id="overBest">0</span></div>
+    <button class="cta" id="btnOverAgain" data-t-aria="kit.startOver"><svg><use href="#i-again"/></svg></button>
+    <div class="acts">
+      <button class="ob" id="btnOverHome" data-t-aria="kit.home"><svg><use href="#i-home"/></svg></button>
+      <button class="ob" id="btnOverUndo" data-t-aria="a11y.undo"><svg><use href="#i-undo"/></svg></button>
+    </div>
+  </div>
+</section>
+<script type="module" src="client.js"></script>
+</body>
+</html>

@@ -1,0 +1,26 @@
+{
+  "name": "Gem Slide",
+  "short_name": "Gem Slide",
+  "description": "Swipe the gems: two alike make a bigger one. No ads, works offline",
+  "lang": "en",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#1c1548",
+  "theme_color": "#1c1548",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
