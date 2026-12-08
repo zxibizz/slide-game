@@ -27,16 +27,19 @@ addIcons({
   free: 'M18.6 6.62c-1.44 0-2.8.56-3.77 1.53L12 10.66 10.48 12h.01L7.8 14.39c-.64.64-1.49.99-2.4.99-1.87 0-3.39-1.51-3.39-3.38S3.53 8.62 5.4 8.62c.91 0 1.76.35 2.44 1.03l1.13 1 1.51-1.34L9.22 8.2A5.37 5.37 0 0 0 5.4 6.62C2.42 6.62 0 9.04 0 12s2.42 5.38 5.4 5.38c1.44 0 2.8-.56 3.77-1.53l2.83-2.5.01.01L13.52 12h-.01l2.69-2.39c.64-.64 1.49-.99 2.4-.99 1.87 0 3.39 1.51 3.39 3.38s-1.52 3.38-3.39 3.38c-.9 0-1.76-.35-2.44-1.03l-1.14-1.01-1.51 1.34 1.27 1.12a5.39 5.39 0 0 0 3.82 1.57c2.98 0 5.4-2.41 5.4-5.38s-2.42-5.37-5.4-5.37z',
   full: 'M3 5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zm10 0a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2zM3 15a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zm10 0a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2z',
 });
-const SET_KEY = 'slide.settings', SAVE_KEY = 'slide.save', RUN_KEY = 'slide.run';
+const SET_KEY = 'slide.settings', SAVE_KEY = 'slide.save';
+const runKey = (free) => (free ? 'slide.run.free' : 'slide.run.level');   // a level and free play: each kept apart
 const settings = loadSettings(SET_KEY, { vol: 0.6, music: 0.4, haptic: true });
 // stars: the best of every level (0 — not passed); at: the level the play button starts; seen: the biggest gem ever
 // made (the shelf, the reveals); best, bestTop: free play's record score and gem
 const progress = { stars: [], at: 0, seen: 0, best: 0, bestTop: 0, ...load(SAVE_KEY, 1, {}) };
+if (!Array.isArray(progress.stars)) progress.stars = [];
+for (const k of ['at', 'seen', 'best', 'bestTop']) if (!Number.isFinite(progress[k])) progress[k] = 0;
 const saveSettings = () => save(SET_KEY, settings);
 const saveProgress = () => save(SAVE_KEY, progress);
 initAudio(settings);
 const query = new URLSearchParams(location.search);
-const WON_CARD = 1.3, STUCK_CARD = 0.7;   // seconds from the end to the card
+const WON_CARD = 1.65, STUCK_CARD = 0.7;   // seconds from the end to the card (the won card after a new gem's reveal)
 const HINT_AFTER = 6;                     // seconds without a swipe before the arrows
 const bot = query.has('bot');
 const starsOf = (i) => progress.stars[i] || 0;
@@ -48,7 +51,8 @@ const optsOf = (i) => ({ ...LEVELS[i], level: i });
 
 // ---------- the game ----------
 // home; play; pause; won (the card is coming or shown); stuck (no moves: the card)
-let mode = 'home', game = null, demo = null, time = 0, endAt = 0, idleAt = 0, hint = null, hintFor = -1, pulse = null;
+// hint: the direction the arrows show, worked out for the board of version hintFor (ver: +1 for every change of the board)
+let mode = 'home', game = null, demo = null, time = 0, endAt = 0, idleAt = 0, hint = null, hintFor = -1, ver = 0, pulse = null;
 let swipe = null;   // { id, x, y, done }
 let botAt = 0;
 
@@ -93,7 +97,10 @@ function events(g, real) {
       case 'move': {
         sfx.move(e.merges);
         const top = Math.max(0, ...e.merges.map((m) => m.k));
-        if (top > progress.seen) { progress.seen = top; saveProgress(); if (top >= 3) { view.showReveal(top, time); sfx.record(top); } }
+        if (top > progress.seen) {
+          progress.seen = top; saveProgress();
+          if (top >= 3) { view.showReveal(top, time); if (!g.events.some((x) => x.type === 'won')) sfx.record(top); }   // (the win has its own tune)
+        }
         if (e.undo) { const b = $('undoN'); b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
         break;
       }
@@ -107,8 +114,8 @@ function events(g, real) {
 }
 function act(dir) {
   if (mode !== 'play' || !dir) return;
-  idleAt = time; hint = null;
-  if (game.move(dir)) saveRun();
+  idleAt = time;
+  if (game.move(dir)) { ver++; hint = null; saveRun(); }
   events(game, true);
   findPulse();
   hud();
@@ -118,7 +125,7 @@ function undo() {
   game.undo();
   events(game, true);
   for (const s of ['stuck', 'over']) $(s).hidden = true;
-  mode = 'play'; idleAt = time; hint = null;
+  mode = 'play'; idleAt = time; hint = null; ver++;
   findPulse(); hud(); saveRun();
 }
 // the menu's demo: the bot plays free play slowly behind the dimmed home screen
@@ -138,10 +145,10 @@ loop((dt, now) => {
     if (bot && time - botAt > 0.16) { botAt = time; act(botMove(game.cells(), true, game.goal)); }
     // the hint: after a while without a swipe (on the very first level — from the start, until a few swipes)
     const first = !game.free && game.level === 0 && totalStars() === 0 && game.moves < 3;
-    if (!bot && (first || time - idleAt > HINT_AFTER) && hintFor !== game.moves) { hint = botMove(game.cells(), false, game.goal); hintFor = game.moves; }
+    if (!bot && (first || time - idleAt > HINT_AFTER) && hintFor !== ver) { hint = botMove(game.cells(), false, game.goal); hintFor = ver; }
   } else if (mode === 'won' && time - endAt > WON_CARD && $('won').hidden) showWon();
   else if (mode === 'stuck' && time - endAt > STUCK_CARD && $('stuck').hidden && $('over').hidden) show(game.free ? 'over' : 'stuck');
-  const showHint = mode === 'play' && hint && hintFor === game.moves ? hint : null;
+  const showHint = mode === 'play' && hint && hintFor === ver ? hint : null;
   if (mode !== 'home' && mode !== 'play' && !view.busy(time) && !perf && !fresh) return;   // nothing moves
   if (mode === 'play' && !showHint && !pulse && !view.busy(time) && !perf && !fresh && !(game.top >= 11)) return;
   if (!g) return;
@@ -158,7 +165,8 @@ loop((dt, now) => {
 const DIST = () => Math.max(18, Math.min(40, L.cell * 0.22));
 function dirOf(dx, dy) { return Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : (dy > 0 ? 'down' : 'up'); }
 document.addEventListener('pointerdown', (e) => {
-  if (mode !== 'play' || swipe || (e.target !== c.cv && e.target !== document.body) || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  if (mode !== 'play' || (swipe && e.pointerType !== 'mouse') || (e.target !== c.cv && e.target !== document.body) || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  // (a mouse may have lost its release outside the window: a new press starts over)
   swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, done: false };
 });
 document.addEventListener('pointermove', (e) => {
@@ -177,6 +185,7 @@ document.addEventListener('pointercancel', (e) => { if (swipe && swipe.id === e.
 const KEYS = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
 document.addEventListener('keydown', (e) => {
   if (anySheetOpen()) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;   // the browser's shortcuts
   if (KEYS[e.code] && mode === 'play') { e.preventDefault(); act(KEYS[e.code]); return; }
   if (e.repeat) return;
   if ((e.code === 'KeyZ' || e.code === 'Backspace') && game) { undo(); return; }
@@ -190,11 +199,12 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ---------- saving the game in progress ----------
-function saveRun() { if (game && !bot) save(RUN_KEY, game.save()); }
+// only a game still going is kept (a won level is not: it would come back as a board with nothing to do)
+function saveRun() { if (game && !bot && (game.state === 'play' || game.state === 'stuck')) save(runKey(game.free), game.save()); }
 function loadRun(free, level) {
-  const d = load(RUN_KEY, 1, null);
+  const d = load(runKey(free), 1, null);
   if (!d || d.free !== free || (!free && d.level !== level)) return null;
-  try { return Game.load(d, free ? { free: true } : optsOf(level)); } catch { return null; }
+  try { const g = Game.load(d, free ? { free: true } : optsOf(level)); return g.state === 'won' ? null : g; } catch { return null; }
 }
 
 // ---------- screens ----------
@@ -219,7 +229,7 @@ function showHome() {
 }
 function begin(g) {
   levels.close();
-  game = g; mode = g.state === 'stuck' ? 'stuck' : 'play'; swipe = null; idleAt = time; hint = null; hintFor = -1;
+  game = g; mode = g.state === 'stuck' ? 'stuck' : 'play'; swipe = null; idleAt = time; hint = null; hintFor = -1; ver++;
   view.clear(); view.sync(game);
   findPulse(); hud();
   show(null);
@@ -237,10 +247,10 @@ function startFree({ fresh: anew = false } = {}) {
   begin(kept || new Game({ free: true }, newSeed()));
   if (!kept) saveRun();
 }
-function play() { startLevel(unlocked(progress.at) ? progress.at : 0, { fresh: false }); }
+function play() { startLevel(unlocked(progress.at) || query.has('level') ? progress.at : 0, { fresh: false }); }
 // a level passed: its stars are kept (the best), the next one opens
 function finish() {
-  remove(RUN_KEY);
+  remove(runKey(false));
   const i = game.level, s = game.stars;
   if (s > starsOf(i)) { while (progress.stars.length <= i) progress.stars.push(0); progress.stars[i] = s; }
   const open = LEVELS.findIndex((_, k) => starsOf(k) === 0);
@@ -272,10 +282,10 @@ function pause() {
   mode = 'pause'; swipe = null; show('pause');
 }
 function resume() { mode = 'play'; idleAt = time; show(null); }
-function again() { if (game.free) { remove(RUN_KEY); startFree({ fresh: true }); } else startLevel(game.level); }
+function again() { if (game.free) { remove(runKey(true)); startFree({ fresh: true }); } else startLevel(game.level); }
 function home() {
   if (game && game.free && game.score > progress.best) { progress.best = game.score; saveProgress(); }
-  if (game && game.state !== 'play') remove(RUN_KEY);
+  if (game && game.state === 'won') remove(runKey(game.free));
   showHome();
 }
 

@@ -64,19 +64,20 @@ test('a level: made when the goal gem is merged count times; stars by swipes aga
 });
 
 test('stuck: no move left; undo puts the board back but the swipe stays counted', () => {
-  const g = new Game({ goal: 9, count: 1, rows: '', par: 5 }, 3);
-  g.grid = parse('1212 2121 1212 212.').map((k) => (k ? { id: g.nextId++, k } : null));
-  const before = g.cells();
-  let moved = false;
-  for (const d of DIRS) if (g.state === 'play' && g.move(d)) moved = true;
-  assert.ok(moved);
-  if (g.state !== 'stuck') { g.grid = parse('1212 2121 1212 2121').map((k) => ({ id: g.nextId++, k })); g.history.push(g.snapshot()); g.state = 'stuck'; }
-  const m = g.moves;
+  let g = null;
+  for (let seed = 1; seed < 50 && !(g && g.state === 'stuck'); seed++) {
+    g = new Game({ goal: 9, count: 1, rows: '', par: 5 }, seed);
+    g.grid = parse('2121 1212 2121 343.').map((k) => (k ? { id: g.nextId++, k } : null));
+    assert.equal(g.move('right'), true);
+  }
+  assert.equal(g.state, 'stuck', 'a swipe right and a 1 in the corner: no move left');
+  assert.ok(g.events.some((e) => e.type === 'stuck'));
+  assert.equal(g.move('left'), false);
   assert.equal(g.canUndo, true);
-  while (g.canUndo) g.undo();
-  assert.deepEqual(g.cells(), before);
+  g.undo();
+  assert.deepEqual(g.cells(), parse('2121 1212 2121 343.'));
   assert.equal(g.state, 'play');
-  assert.equal(g.moves, m, 'undo does not take a swipe back');
+  assert.equal(g.moves, 1, 'undo does not take a swipe back');
 });
 
 test('free play: three undos, one more for a new record from step 7, the score counts merges', () => {
@@ -104,6 +105,26 @@ test('saving: a game comes back the same, with its undo history and the same nex
   g.move('up'); h.move('up');
   assert.deepEqual(h.cells(), g.cells());
   assert.ok(h.undo());
+});
+
+test('saving: a won level is not brought back as a board to play; a broken save is refused', () => {
+  const g = new Game({ goal: 3, count: 1, rows: '', par: 2 }, 1);
+  g.grid = parse('2... 2... .... ....').map((k) => (k ? { id: g.nextId++, k } : null));
+  g.move('up');
+  assert.equal(g.state, 'won');
+  assert.equal(Game.load(JSON.parse(JSON.stringify(g.save())), { goal: 3, count: 1 }).state, 'won');   // client.js refuses it
+  assert.throws(() => Game.load({ now: { g: [1, 2] } }, { free: true }));
+  assert.throws(() => Game.load(null, { free: true }));
+  const f = new Game({ free: true }, 3);
+  const data = f.save(); delete data.undos; delete data.s0;
+  const h = Game.load(data, { free: true });
+  assert.equal(h.undos, FREE_UNDOS);
+  assert.ok(Number.isFinite(h.progress()));
+});
+
+test('the ring: even steps towards the goal, short of full until it is made, some swipes even on a cascade level', () => {
+  const g = new Game({ goal: 9, count: 1, rows: '8... 7... 6... 55..', par: 6 }, 2);
+  assert.ok(g.progress() < 0.2, String(g.progress()));
 });
 
 test('levels: valid boards, goals above every gem they start with, pars, 30 of them', () => {

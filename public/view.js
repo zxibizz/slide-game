@@ -75,9 +75,14 @@ export function createView() {
       L.bx = left + (aw - L.bs) / 2; L.by = y0 + L.ph + 20;
       L.px = L.bx; L.py = y0;
     }
+    L.bs = Math.max(60, L.bs); L.pw = Math.max(40, L.pw); L.ph = Math.max(40, L.ph);   // (a tiny window: nothing negative)
     L.pad = L.bs * 0.028;
     L.cell = (L.bs - L.pad * (N + 1)) / N;
     L.u = L.cell;
+    // a new size: the old sprites go, the gems up to the sun are drawn now (not at their first merge: no hitch then)
+    sprites.clear(); icons.clear();
+    for (let k = 1; k <= 12; k++) sprite(k);
+    sparks.length = 0; rings.length = 0;
     paintBack(backCv);
   }
 
@@ -150,11 +155,11 @@ export function createView() {
         bump = { t0: time, dir: e.dir };
       } else if (e.type === 'undo') {
         anim = null; shown = mapOf(game.tiles());
-        undoAt = time;
+        undoAt = time; sparks.length = 0; rings.length = 0; reveal = null;
       } else if (e.type === 'won') {
         winAt = time + SLIDE;
         const m = events.find((x) => x.type === 'move' && x.goal);
-        const g = m ? m.merges.filter((x) => x.k === game.goal).at(-1) : null;
+        const g = m ? m.merges.filter((x) => x.k === game.goal).pop() : null;   // (no .at(): older iPhones)
         winCell = g ? [g.r, g.c] : null;
       }
     }
@@ -273,7 +278,7 @@ export function createView() {
     if (winAt < 0) return;
     const a = time - winAt;
     if (a < 0 || a > 2) return;
-    if (a < 0.05 && !drawWin.burst) {
+    if (!drawWin.burst) {
       drawWin.burst = true;
       const [x, y] = winCell ? cellXY(winCell[0], winCell[1]) : [L.bx + L.bs / 2 - L.cell / 2, L.by + L.bs / 2 - L.cell / 2];
       for (let i = 0; i < 46; i++) {

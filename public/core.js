@@ -131,7 +131,8 @@ export class Game {
     const sum = sumOf(this.cells());
     if (this.free) return Math.min(0.97, sum / this.target);
     const left = this.goalMade() / this.count;
-    const p = (sum - this.s0) / Math.max(1, this.target - this.s0);
+    // (a board that starts near the goal — a cascade level — still fills over some ten swipes, not at once)
+    const p = (sum - this.s0) / Math.max(24, this.target - this.s0);
     return Math.max(left, Math.min(0.97, p));
   }
   goalMade() { return this.free ? 0 : Math.min(this.count, this.made[this.goal] || 0); }
@@ -217,10 +218,13 @@ export class Game {
   // saving a game in progress (localStorage): the board, the counters and the undo history
   save() { return { free: this.free, level: this.level, s0: this.s0, undos: this.undos === Infinity ? -1 : this.undos, now: this.snapshot(), hist: this.history.slice(-20) }; }
   static load(data, opts) {
+    const ok = (s) => s && Array.isArray(s.g) && s.g.length === N * N && Array.isArray(s.md) && Number.isFinite(s.m) && Number.isFinite(s.n);
+    if (!ok(data?.now)) throw new Error('not a saved game');
     const g = new Game(opts, 1);
-    g.restore(data.now); g.moves = data.now.m; g.s0 = data.s0;
-    g.undos = data.undos < 0 ? Infinity : data.undos;
-    g.history = data.hist || [];
+    g.restore(data.now); g.moves = data.now.m;
+    g.s0 = Number.isFinite(data.s0) ? data.s0 : g.s0;
+    g.undos = !g.free || data.undos < 0 ? Infinity : Number.isFinite(data.undos) ? data.undos : FREE_UNDOS;
+    g.history = Array.isArray(data.hist) ? data.hist.filter(ok) : [];
     g.events.length = 0;
     if (g.state === 'play' && !canMove(g.cells())) g.state = 'stuck';
     return g;

@@ -58,7 +58,7 @@ export const sfx = {
       note(f, { type: 'sine', vol: ok ? 0.12 : 0.18, a: 0.003, dur: 0.28, delay: d });
       note(f * 2, { type: 'sine', vol: 0.03, a: 0.003, dur: 0.1, delay: d });
     });
-    if (merges.length >= 3) for (const [i, n] of [0, 4, 7].entries()) note(semi(pitch(ks.at(-1)), n + 12), { type: 'triangle', vol: 0.05, dur: 0.12, delay: 0.14 + i * 0.05, lp: 1800 });
+    if (merges.length >= 3) for (const [i, n] of [0, 4, 7].entries()) note(semi(pitch(ks[ks.length - 1]), n + 12), { type: 'triangle', vol: 0.05, dur: 0.12, delay: 0.14 + i * 0.05, lp: 1800 });
     haptic(merges.length > 1 ? 14 : 8);
   },
   bump() { if (!play('bump', { vol: 0.35, rate: 1.1, lp: 1200 })) knock(0.3, { f: 160 }); },

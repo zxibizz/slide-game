@@ -105,7 +105,7 @@ def main():
         # the bot passes level 1
         page.goto(base + '/?lang=ru&bot&seed=3')
         page.wait_for_selector('#home:not([hidden])')
-        page.evaluate('localStorage.removeItem("slide.run")')
+        page.evaluate('localStorage.removeItem("slide.run.level")')
         page.click('#btnPlay')
         page.wait_for_function('__slide.mode === "won" || __slide.mode === "stuck"', timeout=120000)
         page.wait_for_selector('#won:not([hidden]), #stuck:not([hidden])')
@@ -113,6 +113,8 @@ def main():
         page.screenshot(path=str(OUT / 'won.png'))
         c.ok(page.evaluate('__slide.mode') == 'won', 'the bot passes level 1')
         c.ok(page.evaluate('__slide.progress.stars[0]') >= 1 and page.evaluate('__slide.progress.at') == 1, 'the stars are kept, the next level is next')
+        page.evaluate('dispatchEvent(new Event("pagehide"))')
+        c.ok(page.evaluate('localStorage.getItem("slide.run.level")') is None, 'a won level is not kept to be continued')
         page.click('#btnNext')
         c.ok(page.evaluate('__slide.game.level') == 1, 'the next level')
 
